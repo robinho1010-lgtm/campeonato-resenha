@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campeonato Amigos Resenha</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f2f5;
+      text-align: center;
+    }
+    h1 {
+      color: #2c3e50;
+    }
+    table {
+      margin: 20px auto;
+      border-collapse: collapse;
+      width: 85%;
+      background: white;
+    }
+    th, td {
+      padding: 8px;
+      border: 1px solid #ccc;
+      text-align: center;
+    }
+    th {
+      background: #27ae60;
+      color: white;
+    }
+    input[type="number"] {
+      width: 40px;
+      text-align: center;
+    }
+    #campeao {
+      margin-top: 20px;
+      font-size: 22px;
+      font-weight: bold;
+      display: none;
+    }
+    #campeao img {
+      width: 100px;
+      display: block;
+      margin: 10px auto;
+    }
+    /* Modal de anúncio */
+    #modal-jogo {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    #modal-jogo-content {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      text-align: center;
+      width: 300px;
+    }
+    #modal-jogo-content h2 {
+      font-size: 24px;
+      color: #2c3e50;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🏆 Campeonato Amigos Resenha</h1>
+
+  <button onclick="sortearRodada()">🎲 Sortear Rodada</button>
+  <button onclick="finalizarCampeonato()">✅ Finalizar Campeonato</button>
+  <button onclick="resetarCampeonato()" style="background:#c0392b">🔄 Resetar Campeonato</button>
+
+  <h2>Rodadas</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Rodada</th>
+        <th>Jogo</th>
+        <th>Placar</th>
+        <th>Vencedor</th>
+      </tr>
+    </thead>
+    <tbody id="jogos"></tbody>
+  </table>
+
+  <h2>Tabela de Classificação</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Jogador</th>
+        <th>Pontos</th>
+        <th>Jogos</th>
+        <th>Vitórias</th>
+        <th>Empates</th>
+        <th>Derrotas</th>
+        <th>Gols Pró</th>
+        <th>Gols Contra</th>
+        <th>Saldo</th>
+      </tr>
+    </thead>
+    <tbody id="classificacao"></tbody>
+  </table>
+
+  <div id="campeao">
+    <p>🏆 O Campeão é: <span id="nomeCampeao"></span></p>
+    <img src="https://cdn-icons-png.flaticon.com/512/616/616655.png" alt="Troféu">
+  </div>
+
+  <!-- Modal de anúncio de jogo -->
+  <div id="modal-jogo">
+    <div id="modal-jogo-content">
+      <h2 id="anuncio-jogo"></h2>
+      <button onclick="proximoJogo()">Próximo Jogo</button>
+    </div>
+  </div>
+
+  <!-- Efeito sonoro -->
+  <audio id="apito" src="https://www.soundjay.com/button/beep-07.wav" preload="auto"></audio>
+
+  <script>
+    const jogadores = ["Robson", "Euiles", "Beto", "Val"];
+    let partidas = [];
+    let rodadaAtual = 1;
+    let jogosRodada = [];
+    let indiceAnuncio = 0;
+
+    let stats = {};
+    jogadores.forEach(j => {
+      stats[j] = { pontos: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, jogos: 0 };
+    });
+
+    function salvarDados() {
+      localStorage.setItem("campeonato", JSON.stringify({
+        stats, partidas, rodadaAtual
+      }));
+    }
+
+    function carregarDados() {
+      const salvo = localStorage.getItem("campeonato");
+      if (salvo) {
+        const dados = JSON.parse(salvo);
+        stats = dados.stats;
+        partidas = dados.partidas;
+        rodadaAtual = dados.rodadaAtual;
+        atualizarEstatisticas();
+        listarJogos();
+      }
+    }
+
+    function gerarPartidas() {
+      partidas = [];
+      for (let i = 0; i < jogadores.length; i++) {
+        for (let j = i + 1; j < jogadores.length; j++) {
+          partidas.push({ casa: jogadores[i], fora: jogadores[j], rodada: null, resultado: null });
+          partidas.push({ casa: jogadores[j], fora: jogadores[i], rodada: null, resultado: null });
+        }
+      }
+    }
+
+    function sortearRodada() {
+      if (rodadaAtual > 6) {
+        alert("Todas as rodadas já foram sorteadas!");
+        return;
+      }
+
+      let disponiveis = partidas.filter(p => p.rodada === null);
+      if (disponiveis.length < 2) return;
+
+      let sorteados = [];
+      while (sorteados.length < 2) {
+        let index = Math.floor(Math.random() * disponiveis.length);
+        let jogo = disponiveis[index];
+        if (!sorteados.some(j => j.casa === jogo.casa || j.fora === jogo.casa || j.casa === jogo.fora || j.fora === jogo.fora)) {
+          jogo.rodada = rodadaAtual;
+          sorteados.push(jogo);
+          disponiveis.splice(index, 1);
+        }
+      }
+
+      jogosRodada = sorteados;
+      indiceAnuncio = 0;
+      anunciarProximo();
+      rodadaAtual++;
+      listarJogos();
+      salvarDados();
+    }
+
+    function anunciarProximo() {
+      if (indiceAnuncio < jogosRodada.length) {
+        const jogo = jogosRodada[indiceAnuncio];
+        document.getElementById("anuncio-jogo").innerText = `${jogo.casa} x ${jogo.fora}`;
+        document.getElementById("modal-jogo").style.display = "flex";
+        document.getElementById("apito").play();
+      }
+    }
+
+    function proximoJogo() {
+      indiceAnuncio++;
+      if (indiceAnuncio < jogosRodada.length) {
+        anunciarProximo();
+      } else {
+        document.getElementById("modal-jogo").style.display = "none";
+      }
+    }
+
+    function listarJogos() {
+      const tabela = document.getElementById("jogos");
+      tabela.innerHTML = "";
+      partidas
+        .filter(p => p.rodada !== null)
+        .sort((a,b)=>a.rodada-b.rodada)
+        .forEach(jogo => {
+          let vencedor = "";
+          if (jogo.resultado) {
+            if (jogo.resultado.gcasa > jogo.resultado.gfora) vencedor = jogo.casa;
+            else if (jogo.resultado.gcasa < jogo.resultado.gfora) vencedor = jogo.fora;
+            else vencedor = "Empate";
+          }
+
+          let placar = jogo.resultado ? 
+            `${jogo.resultado.gcasa} - ${jogo.resultado.gfora}` :
+            `<input type="number" min="0" id="gols_${jogo.casa}_${jogo.fora}_c" oninput="atualizarResultado('${jogo.casa}','${jogo.fora}')"> -
+             <input type="number" min="0" id="gols_${jogo.casa}_${jogo.fora}_f" oninput="atualizarResultado('${jogo.casa}','${jogo.fora}')">`;
+
+          let tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${jogo.rodada}</td>
+            <td>${jogo.casa} x ${jogo.fora}</td>
+            <td>${placar}</td>
+            <td>${vencedor}</td>
+          `;
+          tabela.appendChild(tr);
+        });
+    }
+
+    function atualizarResultado(casa, fora) {
+      let gcasa = parseInt(document.getElementById(`gols_${casa}_${fora}_c`).value);
+      let gfora = parseInt(document.getElementById(`gols_${casa}_${fora}_f`).value);
+      if (isNaN(gcasa) || isNaN(gfora)) return;
+
+      let jogo = partidas.find(p => p.casa === casa && p.fora === fora);
+      if (!jogo) return;
+
+      jogo.resultado = { gcasa, gfora };
+      atualizarEstatisticas();
+      listarJogos();
+      salvarDados();
+    }
+
+    function atualizarEstatisticas() {
+      jogadores.forEach(j => {
+        stats[j] = { pontos: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, jogos: 0 };
+      });
+      partidas.forEach(jogo => {
+        if (!jogo.resultado) return;
+        let gcasa = jogo.resultado.gcasa;
+        let gfora = jogo.resultado.gfora;
+        stats[jogo.casa].gp += gcasa;
+        stats[jogo.casa].gc += gfora;
+        stats[jogo.fora].gp += gfora;
+        stats[jogo.fora].gc += gcasa;
+        stats[jogo.casa].jogos++;
+        stats[jogo.fora].jogos++;
+        if (gcasa > gfora) {
+          stats[jogo.casa].pontos += 3; stats[jogo.casa].v++;
+          stats[jogo.fora].d++;
+        } else if (gcasa < gfora) {
+          stats[jogo.fora].pontos += 3; stats[jogo.fora].v++;
+          stats[jogo.casa].d++;
+        } else {
+          stats[jogo.casa].pontos += 1; stats[jogo.casa].e++;
+          stats[jogo.fora].pontos += 1; stats[jogo.fora].e++;
+        }
+      });
+      atualizarClassificacao();
+    }
+
+    function atualizarClassificacao() {
+      let tabela = document.getElementById("classificacao");
+      tabela.innerHTML = "";
+      let lista = Object.keys(stats).map(j => ({
+        nome: j, ...stats[j],
+        saldo: stats[j].gp - stats[j].gc
+      }));
+      lista.sort((a,b)=> b.pontos - a.pontos || b.saldo - a.saldo || b.gp - a.gp);
+      lista.forEach(j => {
+        let tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${j.nome}</td>
+          <td>${j.pontos}</td>
+          <td>${j.jogos}</td>
+          <td>${j.v}</td>
+          <td>${j.e}</td>
+          <td>${j.d}</td>
+          <td>${j.gp}</td>
+          <td>${j.gc}</td>
+          <td>${j.saldo}</td>
+        `;
+        tabela.appendChild(tr);
+      });
+    }
+
+    function finalizarCampeonato() {
+      atualizarClassificacao();
+      let lista = Object.keys(stats).map(j => ({
+        nome: j, ...stats[j],
+        saldo: stats[j].gp - stats[j].gc
+      }));
+      lista.sort((a,b)=> b.pontos - a.pontos || b.saldo - a.saldo || b.gp - a.gp);
+      document.getElementById("nomeCampeao").innerText = lista[0].nome;
+      document.getElementById("campeao").style.display = "block";
+    }
+
+    function resetarCampeonato() {
+      if (confirm("Deseja realmente resetar o campeonato?")) {
+        localStorage.removeItem("campeonato");
+        location.reload();
+      }
+    }
+
+    gerarPartidas();
+    carregarDados();
+    atualizarEstatisticas();
+  </script>
+
+</body>
+</html>
